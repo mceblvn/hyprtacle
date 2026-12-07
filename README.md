@@ -161,8 +161,6 @@ Requires a running Hyprland session.
 
 - The cursor is not in the picture: grim cannot capture it.
 - Windows of the calling process are not hidden. KWin hides them, this does not.
-- "Active window" is the screen region the window occupies, not the window
-  contents. Decorations and shadow are part of that region.
 - Fractional scale: the logical size of a capture can differ from the screen
   size by a fraction of a pixel, as in KWin.
 - Rotated monitors are untested.
