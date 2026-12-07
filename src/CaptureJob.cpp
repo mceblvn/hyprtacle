@@ -124,7 +124,7 @@ void CaptureJob::start()
         return;
     }
     case Request::Kind::Area: {
-        if (m_request.area.width() <= 0 || m_request.area.height() <= 0) {
+        if (!m_request.area.isValid()) {
             fail(s_errorInvalidArea, u"Invalid area requested"_s);
             return;
         }
@@ -143,17 +143,23 @@ void CaptureJob::start()
             fail(s_errorNoActiveWindow, u"No active window"_s);
             return;
         }
-        if (window->geometry.width() <= 0 || window->geometry.height() <= 0) {
+        if (!window->geometry.isValid()) {
             fail(s_errorInvalidWindow, u"The active window has no visible geometry"_s);
             return;
         }
 
-        const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                  .arg(window->geometry.x())
-                                  .arg(window->geometry.y())
-                                  .arg(window->geometry.width())
-                                  .arg(window->geometry.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+        if (window->stableId.isEmpty()) {
+            qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+            const auto geometry = QStringLiteral("%1,%2 %3x%4")
+                                    .arg(window->geometry.x())
+                                    .arg(window->geometry.y())
+                                    .arg(window->geometry.width())
+                                    .arg(window->geometry.height());
+            startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+            return;
+        }
+
+        startGrim({u"-t"_s, u"ppm"_s, u"-T"_s, window->stableId, u"-"_s}, 0.0, window->geometry.width());
         return;
     }
     case Request::Kind::InteractiveWindow: {
@@ -167,17 +173,23 @@ void CaptureJob::start()
             fail(s_errorNoActiveWindow, u"No window under the cursor"_s);
             return;
         }
-        if (window->geometry.width() <= 0 || window->geometry.height() <= 0) {
+        if (!window->geometry.isValid()) {
             fail(s_errorInvalidWindow, u"The window has no visible geometry"_s);
             return;
         }
 
-        const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                  .arg(window->geometry.x())
-                                  .arg(window->geometry.y())
-                                  .arg(window->geometry.width())
-                                  .arg(window->geometry.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+        if (window->stableId.isEmpty()) {
+            qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+            const auto geometry = QStringLiteral("%1,%2 %3x%4")
+                                    .arg(window->geometry.x())
+                                    .arg(window->geometry.y())
+                                    .arg(window->geometry.width())
+                                    .arg(window->geometry.height());
+            startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+            return;
+        }
+
+        startGrim({u"-t"_s, u"ppm"_s, u"-T"_s, window->stableId, u"-"_s}, 0.0, window->geometry.width());
         return;
     }
     }

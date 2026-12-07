@@ -43,6 +43,7 @@ struct HyprlandWindow {
     // Higher means it was focused more recently.
     qlonglong focusHistoryId = 0;
     QString title;
+    QString stableId;
 };
 
 namespace HyprlandInfo

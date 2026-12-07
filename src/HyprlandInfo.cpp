@@ -71,6 +71,7 @@ std::optional<HyprlandWindow> windowFromJson(const QJsonObject &object)
     window.fullscreen = object.value(u"fullscreen"_s).toInt() != 0;
     window.focusHistoryId = static_cast<qlonglong>(object.value(u"focusHistoryID"_s).toDouble());
     window.title = object.value(u"title"_s).toString();
+    window.stableId = object.value(u"stableId"_s).toString();
 
     return window;
 }
