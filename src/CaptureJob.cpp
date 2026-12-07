@@ -97,7 +97,7 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::ActiveScreen: {
@@ -108,7 +108,7 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::InteractiveScreen: {
@@ -120,7 +120,7 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::Area: {
@@ -134,7 +134,7 @@ void CaptureJob::start()
                                   .arg(m_request.area.y())
                                   .arg(m_request.area.width())
                                   .arg(m_request.area.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, m_request.area.width());
+        startGrim({u"-g"_s, geometry}, 0.0, m_request.area.width());
         return;
     }
     case Request::Kind::ActiveWindow: {
@@ -156,11 +156,11 @@ void CaptureJob::start()
                                       .arg(window->geometry.y())
                                       .arg(window->geometry.width())
                                       .arg(window->geometry.height());
-            startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+            startGrim({u"-g"_s, geometry}, 0.0, window->geometry.width());
             return;
         }
 
-        startGrim({u"-t"_s, u"ppm"_s, u"-T"_s, window->stableId, u"-"_s}, 0.0, window->geometry.width());
+        startGrim({u"-T"_s, window->stableId}, 0.0, window->geometry.width());
         return;
     }
     case Request::Kind::InteractiveWindow: {
@@ -187,11 +187,11 @@ void CaptureJob::start()
                                       .arg(window->geometry.y())
                                       .arg(window->geometry.width())
                                       .arg(window->geometry.height());
-            startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+            startGrim({u"-g"_s, geometry}, 0.0, window->geometry.width());
             return;
         }
 
-        startGrim({u"-t"_s, u"ppm"_s, u"-T"_s, window->stableId, u"-"_s}, 0.0, window->geometry.width());
+        startGrim({u"-T"_s, window->stableId}, 0.0, window->geometry.width());
         return;
     }
     }
@@ -209,7 +209,12 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
 
     m_process = new QProcess(this);
     m_process->setProgram(m_grim.executable);
-    m_process->setArguments(arguments);
+
+    QStringList grimArguments;
+    grimArguments << u"-t"_s << u"ppm"_s;
+    grimArguments << arguments;
+    grimArguments << u"-"_s;
+    m_process->setArguments(grimArguments);
 
     connect(m_process, &QProcess::finished, this, &CaptureJob::onProcessFinished);
     connect(m_process, &QProcess::errorOccurred, this, &CaptureJob::onProcessError);
@@ -220,7 +225,7 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     connect(m_timeout, &QTimer::timeout, this, &CaptureJob::onTimeout);
     m_timeout->start();
 
-    qCDebug(lcHyprtacle) << "Running" << m_grim.executable << arguments;
+    qCDebug(lcHyprtacle) << "Running" << m_grim.executable << grimArguments;
 
     m_process->start();
 }
