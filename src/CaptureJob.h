@@ -12,6 +12,8 @@
 #include <QRect>
 #include <QString>
 
+using namespace Qt::StringLiterals;
+
 /**
  * A single screenshot request.
  *
@@ -38,7 +40,18 @@ public:
             InteractiveWindow,
         };
 
+        struct Options {
+            bool includeCursor = false;
+
+            static Options fromDBus(const QVariantMap &options) {
+                return {
+                    options.value(u"include-cursor"_s, false).toBool(),
+                };
+            }
+        };
+
         Kind kind = Kind::Screen;
+        Options options;
         // Output name for Kind::Screen.
         QString screenName;
         // Area in logical coordinates for Kind::Area.

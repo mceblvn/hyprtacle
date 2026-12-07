@@ -6,6 +6,7 @@
 
 #include "ScreenshotService.h"
 
+#include "CaptureJob.h"
 #include "Logging.h"
 
 #include <QDBusConnection>
@@ -73,10 +74,9 @@ QVariantMap ScreenshotService::startCapture(const QDBusUnixFileDescriptor &pipe,
 
 QVariantMap ScreenshotService::CaptureScreen(const QString &name, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::Screen;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
     request.screenName = name;
 
     return startCapture(pipe, std::move(request));
@@ -84,18 +84,15 @@ QVariantMap ScreenshotService::CaptureScreen(const QString &name, const QVariant
 
 QVariantMap ScreenshotService::CaptureActiveScreen(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::ActiveScreen;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }
 
 QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     if (width == 0 || height == 0) {
         if (!calledFromDBus()) {
             return {};
@@ -108,6 +105,7 @@ QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height
 
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::Area;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
     request.area = QRect(x, y, static_cast<int>(width), static_cast<int>(height));
 
     return startCapture(pipe, std::move(request));
@@ -115,18 +113,15 @@ QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height
 
 QVariantMap ScreenshotService::CaptureActiveWindow(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::ActiveWindow;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }
 
 QVariantMap ScreenshotService::CaptureInteractive(uint kind, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     switch (kind) {
     case 0:
@@ -144,6 +139,7 @@ QVariantMap ScreenshotService::CaptureInteractive(uint kind, const QVariantMap &
         QDBusConnection::sessionBus().send(replyMessage.createErrorReply(s_errorInvalidScreen, u"Invalid interactive kind"_s));
         return {};
     }
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }

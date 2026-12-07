@@ -212,6 +212,9 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
 
     QStringList grimArguments;
     grimArguments << u"-t"_s << u"ppm"_s;
+    if (m_request.options.includeCursor) {
+        grimArguments << u"-c"_s;
+    }
     grimArguments << arguments;
     grimArguments << u"-"_s;
     m_process->setArguments(grimArguments);
