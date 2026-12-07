@@ -19,6 +19,7 @@
  */
 struct HyprlandMonitor {
     QString name;
+    QString workspace;
     // Position and size in logical (scaled) coordinates.
     QRect logicalGeometry;
     // Native resolution in pixels.
@@ -38,10 +39,13 @@ struct HyprlandWindow {
     // Position and size in logical coordinates.
     QRect geometry;
     int monitorId = -1;
+    QString workspace;
     bool hidden = false;
     bool fullscreen = false;
-    // Higher means it was focused more recently.
-    qlonglong focusHistoryId = 0;
+    bool floating = false;
+    bool allowedOverFullscreen = false;
+    // Lower means it was focused more recently.
+    qlonglong focusHistoryID = 0;
     QString title;
     QString stableId;
 };

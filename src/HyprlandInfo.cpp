@@ -37,6 +37,17 @@ std::optional<HyprlandMonitor> monitorFromJson(const QJsonObject &object)
         return std::nullopt;
     }
 
+    const auto specialWorkspace = object
+        .value(u"specialWorkspace"_s).toObject()
+        .value(u"address"_s).toString();
+    if (!specialWorkspace.isEmpty()) {
+        monitor.workspace = specialWorkspace;
+    } else {
+        monitor.workspace = object
+            .value(u"activeWorkspace"_s).toObject()
+            .value(u"address"_s).toString();
+    }
+
     monitor.pixelSize = QSize(object.value(u"width"_s).toInt(), object.value(u"height"_s).toInt());
     monitor.scale = object.value(u"scale"_s).toDouble(1.0);
     if (monitor.scale <= 0) {
@@ -67,9 +78,14 @@ std::optional<HyprlandWindow> windowFromJson(const QJsonObject &object)
 
     window.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(), size.at(0).toInt(), size.at(1).toInt());
     window.monitorId = object.value(u"monitor"_s).toInt(-1);
+    window.workspace = object
+        .value(u"workspace"_s).toObject()
+        .value(u"address"_s).toString();
     window.hidden = object.value(u"hidden"_s).toBool();
     window.fullscreen = object.value(u"fullscreen"_s).toInt() != 0;
-    window.focusHistoryId = static_cast<qlonglong>(object.value(u"focusHistoryID"_s).toDouble());
+    window.floating = object.value(u"floating"_s).toBool();
+    window.allowedOverFullscreen = object.value(u"allowedOverFullscreen"_s).toBool();
+    window.focusHistoryID = static_cast<qlonglong>(object.value(u"focusHistoryID"_s).toDouble());
     window.title = object.value(u"title"_s).toString();
     window.stableId = object.value(u"stableId"_s).toString();
 
@@ -217,6 +233,11 @@ std::optional<HyprlandWindow> activeWindow()
 
 std::optional<HyprlandWindow> windowAt(const QPoint &pos)
 {
+    const auto monitor = monitorAt(pos);
+    if (!monitor) {
+        return std::nullopt;
+    }
+
     const auto output = runHyprctl({u"-j"_s, u"clients"_s});
     if (!output) {
         return std::nullopt;
@@ -229,21 +250,33 @@ std::optional<HyprlandWindow> windowAt(const QPoint &pos)
         return std::nullopt;
     }
 
+    bool workspaceHasFullscreen = false;
     std::optional<HyprlandWindow> result;
+    std::optional<HyprlandWindow> fullscreenResult;
+    // Floating clients are returned in the order the compositor stacks
+    // them, bottom to top. Latter one should always be above earlier ones.
     for (const auto &value : document.array()) {
         const auto window = windowFromJson(value.toObject());
-        if (!window || window->hidden) {
+        if (!window || window->hidden || window->workspace != monitor->workspace) {
             continue;
+        }
+        if (window->fullscreen) {
+            workspaceHasFullscreen = true;
         }
         if (!window->geometry.contains(pos)) {
             continue;
         }
-        // The most recently focused window is on top.
-        if (!result || window->focusHistoryId > result->focusHistoryId) {
+        if (!result || window->floating || !result->floating) {
             result = window;
+        }
+        if (
+            window->floating && !window->fullscreen && window->allowedOverFullscreen
+            || window->fullscreen && (!fullscreenResult || fullscreenResult->fullscreen)
+        ) {
+            fullscreenResult = window;
         }
     }
 
-    return result;
+    return workspaceHasFullscreen ? fullscreenResult : result;
 }
 }
