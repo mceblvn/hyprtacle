@@ -157,7 +157,7 @@ ctest --test-dir build
 
 Requires a running Hyprland session.
 
-## Limits
+## Limitations
 
 - The cursor is not in the picture: grim cannot capture it.
 - Windows of the calling process are not hidden. KWin hides them, this does not.
@@ -165,6 +165,9 @@ Requires a running Hyprland session.
   size by a fraction of a pixel, as in KWin.
 - Rotated monitors are untested.
 - No video recording. It is a different interface (`zkde_screencast`).
+- As of Spectacle 6.8.3, region selection omits monitors with negative desktop
+  coordinates. Hyprtacle captures both outputs, but Spectacle clips the image at
+  negative coordinates when combining the captures.
 
 ## Security
 
