@@ -23,6 +23,11 @@ class CaptureJob : public QObject
     Q_OBJECT
 
 public:
+    struct Grim {
+        QString executable;
+        bool supportsToplevelCapture = false;
+    };
+
     struct Request {
         enum class Kind {
             Screen,
@@ -40,7 +45,7 @@ public:
         QRect area;
     };
 
-    CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, QObject *parent = nullptr);
+    CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const Grim &grim, QObject *parent = nullptr);
     ~CaptureJob() override;
 
     /**
@@ -62,6 +67,7 @@ private:
     QDBusMessage m_replyMessage;
     int m_fileDescriptor = -1;
     Request m_request;
+    const Grim m_grim;
     bool m_finished = false;
 
     class QProcess *m_process = nullptr;

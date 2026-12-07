@@ -12,7 +12,6 @@
 
 #include <QDBusConnection>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QThreadPool>
 #include <QTimer>
 #include <QVariantMap>
@@ -33,11 +32,12 @@ const auto s_errorInvalidWindow = u"org.kde.KWin.ScreenShot2.Error.InvalidWindow
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
 }
 
-CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, QObject *parent)
+CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const Grim &grim, QObject *parent)
     : QObject(parent)
     , m_replyMessage(std::move(replyMessage))
     , m_fileDescriptor(fileDescriptor)
     , m_request(std::move(request))
+    , m_grim(grim)
 {
 }
 
@@ -148,13 +148,14 @@ void CaptureJob::start()
             return;
         }
 
-        if (window->stableId.isEmpty()) {
-            qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+        if (!m_grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_grim.supportsToplevelCapture)
+                qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
             const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                    .arg(window->geometry.x())
-                                    .arg(window->geometry.y())
-                                    .arg(window->geometry.width())
-                                    .arg(window->geometry.height());
+                                      .arg(window->geometry.x())
+                                      .arg(window->geometry.y())
+                                      .arg(window->geometry.width())
+                                      .arg(window->geometry.height());
             startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
             return;
         }
@@ -178,13 +179,14 @@ void CaptureJob::start()
             return;
         }
 
-        if (window->stableId.isEmpty()) {
-            qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+        if (!m_grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_grim.supportsToplevelCapture)
+                qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
             const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                    .arg(window->geometry.x())
-                                    .arg(window->geometry.y())
-                                    .arg(window->geometry.width())
-                                    .arg(window->geometry.height());
+                                      .arg(window->geometry.x())
+                                      .arg(window->geometry.y())
+                                      .arg(window->geometry.width())
+                                      .arg(window->geometry.height());
             startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
             return;
         }
@@ -197,8 +199,7 @@ void CaptureJob::start()
 
 void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qreal expectedLogicalWidth)
 {
-    const auto grim = QStandardPaths::findExecutable(QStringLiteral("grim"));
-    if (grim.isEmpty()) {
+    if (m_grim.executable.isEmpty()) {
         fail(s_errorFailed, u"grim was not found in PATH"_s);
         return;
     }
@@ -207,7 +208,7 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     m_requestedLogicalWidth = expectedLogicalWidth;
 
     m_process = new QProcess(this);
-    m_process->setProgram(grim);
+    m_process->setProgram(m_grim.executable);
     m_process->setArguments(arguments);
 
     connect(m_process, &QProcess::finished, this, &CaptureJob::onProcessFinished);
@@ -219,7 +220,7 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     connect(m_timeout, &QTimer::timeout, this, &CaptureJob::onTimeout);
     m_timeout->start();
 
-    qCDebug(lcHyprtacle) << "Running" << grim << arguments;
+    qCDebug(lcHyprtacle) << "Running" << m_grim.executable << arguments;
 
     m_process->start();
 }

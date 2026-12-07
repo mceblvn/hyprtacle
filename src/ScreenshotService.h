@@ -26,7 +26,7 @@ class ScreenshotService : public QObject, public QDBusContext
     Q_PROPERTY(uint Version READ version CONSTANT)
 
 public:
-    explicit ScreenshotService(QObject *parent = nullptr);
+    explicit ScreenshotService(const CaptureJob::Grim &grim, QObject *parent = nullptr);
     ~ScreenshotService() override;
 
     /**
@@ -45,6 +45,8 @@ public Q_SLOTS:
     QVariantMap CaptureWorkspace(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe);
 
 private:
+    const CaptureJob::Grim m_grim;
+
     /**
      * Starts a capture and returns an empty map: the actual reply is sent
      * once the screenshot is ready.

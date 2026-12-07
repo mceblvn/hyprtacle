@@ -26,8 +26,9 @@ const auto s_errorFileDescriptor = u"org.kde.KWin.ScreenShot2.Error.FileDescript
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
 }
 
-ScreenshotService::ScreenshotService(QObject *parent)
+ScreenshotService::ScreenshotService(const CaptureJob::Grim &grim, QObject *parent)
     : QObject(parent)
+    , m_grim(grim)
 {
     // The generated adaptor exposes the KWin interface on this object.
     new ScreenShot2Adaptor(this);
@@ -64,7 +65,7 @@ QVariantMap ScreenshotService::startCapture(const QDBusUnixFileDescriptor &pipe,
         return {};
     }
 
-    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), this);
+    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), m_grim, this);
     job->start();
 
     return {};
