@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSet>
 
 using namespace Qt::StringLiterals;
 
@@ -233,11 +234,6 @@ std::optional<HyprlandWindow> activeWindow()
 
 std::optional<HyprlandWindow> windowAt(const QPoint &pos)
 {
-    const auto monitor = monitorAt(pos);
-    if (!monitor) {
-        return std::nullopt;
-    }
-
     const auto output = runHyprctl({u"-j"_s, u"clients"_s});
     if (!output) {
         return std::nullopt;
@@ -250,6 +246,24 @@ std::optional<HyprlandWindow> windowAt(const QPoint &pos)
         return std::nullopt;
     }
 
+    const auto allMonitors = monitors();
+    if (!allMonitors) {
+        return std::nullopt;
+    }
+    QSet<QString> visibleWorkspaces;
+    QString cursorWorkspace;
+    for (const auto &monitor : *allMonitors) {
+        if (!monitor.disabled) {
+            visibleWorkspaces.insert(monitor.workspace);
+            if (monitor.logicalGeometry.contains(pos)) {
+                cursorWorkspace = monitor.workspace;
+            }
+        }
+    }
+    if (cursorWorkspace.isEmpty()) {
+        return std::nullopt;
+    }
+
     bool workspaceHasFullscreen = false;
     std::optional<HyprlandWindow> result;
     std::optional<HyprlandWindow> fullscreenResult;
@@ -257,10 +271,10 @@ std::optional<HyprlandWindow> windowAt(const QPoint &pos)
     // them, bottom to top. Latter one should always be above earlier ones.
     for (const auto &value : document.array()) {
         const auto window = windowFromJson(value.toObject());
-        if (!window || window->hidden || window->workspace != monitor->workspace) {
+        if (!window || window->hidden || !visibleWorkspaces.contains(window->workspace)) {
             continue;
         }
-        if (window->fullscreen) {
+        if (window->fullscreen && window->workspace == cursorWorkspace) {
             workspaceHasFullscreen = true;
         }
         if (!window->geometry.contains(pos)) {
