@@ -7,6 +7,7 @@
 #include "HyprlandInfo.h"
 #include "Logging.h"
 #include "ScreenshotService.h"
+#include "ServiceContext.h"
 
 #include <QCommandLineParser>
 #include <QTextStream>
@@ -29,9 +30,9 @@ namespace
 const auto s_serviceName = u"org.kde.KWin.ScreenShot2"_s;
 const auto s_objectPath = u"/org/kde/KWin/ScreenShot2"_s;
 
-CaptureJob::Grim probeGrim()
+ServiceContext::Grim probeGrim()
 {
-    CaptureJob::Grim grim{QStandardPaths::findExecutable(u"grim"_s)};
+    ServiceContext::Grim grim{QStandardPaths::findExecutable(u"grim"_s)};
     if (grim.executable.isEmpty()) {
         qCWarning(lcHyprtacle) << "grim was not found in PATH, screenshots will not work.";
         return grim;
@@ -185,6 +186,10 @@ int main(int argc, char **argv)
     const QCommandLineOption checkOption({u"check"_s}, QStringLiteral("Check the environment and exit."));
     parser.addOption(checkOption);
 
+    const QCommandLineOption manualCursorHideOption(
+        {u"manual-cursor-hide"_s}, QStringLiteral("Manually make cursor invisible via Hyprland for screenshots without cursor."));
+    parser.addOption(manualCursorHideOption);
+
     parser.process(application);
 
     if (parser.isSet(checkOption)) {
@@ -226,7 +231,15 @@ int main(int argc, char **argv)
         ::sigaction(SIGTERM, &action, nullptr);
     }
 
-    auto *service = new ScreenshotService(grim, &application);
+    auto *service = new ScreenshotService(
+        {
+            .grim = grim,
+            .options = {
+                .manualCursorHide = parser.isSet(manualCursorHideOption),
+            },
+        },
+        &application
+    );
 
     auto connection = QDBusConnection::sessionBus();
     if (!connection.registerObject(s_objectPath, service)) {

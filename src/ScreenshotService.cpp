@@ -6,12 +6,11 @@
 
 #include "ScreenshotService.h"
 
-#include "CaptureJob.h"
 #include "Logging.h"
+#include "ServiceContext.h"
+#include "screenshot2adaptor.h"
 
 #include <QDBusConnection>
-
-#include "screenshot2adaptor.h"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -27,9 +26,9 @@ const auto s_errorFileDescriptor = u"org.kde.KWin.ScreenShot2.Error.FileDescript
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
 }
 
-ScreenshotService::ScreenshotService(const CaptureJob::Grim &grim, QObject *parent)
+ScreenshotService::ScreenshotService(const ServiceContext &context, QObject *parent)
     : QObject(parent)
-    , m_grim(grim)
+    , m_context(context)
 {
     // The generated adaptor exposes the KWin interface on this object.
     new ScreenShot2Adaptor(this);
@@ -66,7 +65,7 @@ QVariantMap ScreenshotService::startCapture(const QDBusUnixFileDescriptor &pipe,
         return {};
     }
 
-    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), m_grim, this);
+    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), m_context, this);
     job->start();
 
     return {};

@@ -9,6 +9,7 @@
 #include "HyprlandInfo.h"
 #include "Logging.h"
 #include "PipeWriter.h"
+#include "ServiceContext.h"
 
 #include <QDBusConnection>
 #include <QMutex>
@@ -48,12 +49,12 @@ bool requestCursorHide()
 }
 }
 
-CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const Grim &grim, QObject *parent)
+CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const ServiceContext &context, QObject *parent)
     : QObject(parent)
     , m_replyMessage(std::move(replyMessage))
     , m_fileDescriptor(fileDescriptor)
     , m_request(std::move(request))
-    , m_grim(grim)
+    , m_context(context)
 {
 }
 
@@ -165,8 +166,8 @@ void CaptureJob::start()
             return;
         }
 
-        if (!m_grim.supportsToplevelCapture || window->stableId.isEmpty()) {
-            if (m_grim.supportsToplevelCapture)
+        if (!m_context.grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_context.grim.supportsToplevelCapture)
                 qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
             const auto geometry = QStringLiteral("%1,%2 %3x%4")
                                       .arg(window->geometry.x())
@@ -196,8 +197,8 @@ void CaptureJob::start()
             return;
         }
 
-        if (!m_grim.supportsToplevelCapture || window->stableId.isEmpty()) {
-            if (m_grim.supportsToplevelCapture)
+        if (!m_context.grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_context.grim.supportsToplevelCapture)
                 qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
             const auto geometry = QStringLiteral("%1,%2 %3x%4")
                                       .arg(window->geometry.x())
@@ -216,12 +217,12 @@ void CaptureJob::start()
 
 void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qreal expectedLogicalWidth)
 {
-    if (m_grim.executable.isEmpty()) {
+    if (m_context.grim.executable.isEmpty()) {
         fail(s_errorFailed, u"grim was not found in PATH"_s);
         return;
     }
 
-    if (!m_request.options.includeCursor) {
+    if (m_context.options.manualCursorHide && !m_request.options.includeCursor) {
         if (!requestCursorHide()) {
             fail(s_errorFailed, u"Could not hide Hyprland cursor"_s);
             return;
@@ -233,7 +234,7 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     m_requestedLogicalWidth = expectedLogicalWidth;
 
     m_process = new QProcess(this);
-    m_process->setProgram(m_grim.executable);
+    m_process->setProgram(m_context.grim.executable);
 
     QStringList grimArguments;
     grimArguments << u"-t"_s << u"ppm"_s;
@@ -253,7 +254,7 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     connect(m_timeout, &QTimer::timeout, this, &CaptureJob::onTimeout);
     m_timeout->start();
 
-    qCDebug(lcHyprtacle) << "Running" << m_grim.executable << grimArguments;
+    qCDebug(lcHyprtacle) << "Running" << m_context.grim.executable << grimArguments;
 
     m_process->start();
 }

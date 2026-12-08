@@ -7,6 +7,7 @@
 #pragma once
 
 #include "CaptureJob.h"
+#include "ServiceContext.h"
 
 #include <QDBusContext>
 #include <QDBusUnixFileDescriptor>
@@ -26,7 +27,7 @@ class ScreenshotService : public QObject, public QDBusContext
     Q_PROPERTY(uint Version READ version CONSTANT)
 
 public:
-    explicit ScreenshotService(const CaptureJob::Grim &grim, QObject *parent = nullptr);
+    explicit ScreenshotService(const ServiceContext &context, QObject *parent = nullptr);
     ~ScreenshotService() override;
 
     /**
@@ -45,7 +46,7 @@ public Q_SLOTS:
     QVariantMap CaptureWorkspace(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe);
 
 private:
-    const CaptureJob::Grim m_grim;
+    const ServiceContext m_context;
 
     /**
      * Starts a capture and returns an empty map: the actual reply is sent
