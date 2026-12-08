@@ -62,13 +62,21 @@
               default =
                 if hyprlandCfg.enable && hyprlandCfg.package != null then hyprlandCfg.package else pkgs.hyprland;
               defaultText = lib.literalExpression "pkgs.hyprland";
-              description = "Hyprland package that provides hyprctl";
+              description = "Hyprland package that provides hyprctl.";
             };
 
             sessionTarget = lib.mkOption {
               type = lib.types.str;
               default = "hyprland-session.target";
-              description = "The systemd user target for the Hyprland session";
+              example = "graphical-session.target";
+              description = "The systemd user target for the Hyprland session.";
+            };
+
+            manualCursorHide = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              example = true;
+              description = "Manually make cursor invisible via Hyprland for screenshots without cursor.";
             };
           };
 
@@ -78,12 +86,12 @@
             systemd.user.services.hyprtacled = {
               Unit = {
                 Description = "KWin-compatible screenshot service for Hyprland";
-                PartOf = [ "hyprland-session.target" ];
+                PartOf = [ cfg.sessionTarget ];
               };
 
               Service = {
                 Environment = "PATH=${lib.makeBinPath [ cfg.hyprlandPackage ]}";
-                ExecStart = lib.getExe cfg.package;
+                ExecStart = "${lib.getExe cfg.package}" + lib.optionalString cfg.manualCursorHide " --manual-cursor-hide";
                 Restart = "on-failure";
               };
 
