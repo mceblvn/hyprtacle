@@ -252,11 +252,18 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     m_timeout->setSingleShot(true);
     m_timeout->setInterval(s_captureTimeoutMs);
     connect(m_timeout, &QTimer::timeout, this, &CaptureJob::onTimeout);
-    m_timeout->start();
 
-    qCDebug(lcHyprtacle) << "Running" << m_context.grim.executable << grimArguments;
+    const auto launch = [this] {
+        qCDebug(lcHyprtacle) << "Running" << m_process->program() << m_process->arguments();
+        m_timeout->start();
+        m_process->start();
+    };
 
-    m_process->start();
+    if (m_restoreCursor && m_context.options.manualCursorHideDelayMs > 0) {
+        QTimer::singleShot(m_context.options.manualCursorHideDelayMs, Qt::PreciseTimer, this, launch);
+    } else {
+        launch();
+    }
 }
 
 void CaptureJob::onProcessError()

@@ -190,7 +190,20 @@ int main(int argc, char **argv)
         {u"manual-cursor-hide"_s}, QStringLiteral("Manually make cursor invisible via Hyprland for screenshots without cursor."));
     parser.addOption(manualCursorHideOption);
 
+    const auto defaultDelay = QString::number(ServiceContext::Options{}.manualCursorHideDelayMs);
+    const QCommandLineOption manualCursorHideDelayOption(
+        u"manual-cursor-hide-delay"_s, u"Set the manual cursor hide delay in milliseconds (default: %1)."_s.arg(defaultDelay),
+        u"ms"_s, defaultDelay);
+    parser.addOption(manualCursorHideDelayOption);
+
     parser.process(application);
+
+    bool validDelay = false;
+    const auto manualCursorHideDelayMs = parser.value(manualCursorHideDelayOption).toInt(&validDelay);
+    if (!validDelay || manualCursorHideDelayMs < 0) {
+        qCWarning(lcHyprtacle) << "--manual-cursor-hide-delay expects a non-negative integer in milliseconds.";
+        return 1;
+    }
 
     if (parser.isSet(checkOption)) {
         return runCheck();
@@ -236,6 +249,7 @@ int main(int argc, char **argv)
             .grim = grim,
             .options = {
                 .manualCursorHide = parser.isSet(manualCursorHideOption),
+                .manualCursorHideDelayMs = manualCursorHideDelayMs,
             },
         },
         &application

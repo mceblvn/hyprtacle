@@ -84,13 +84,24 @@ is already taken (real KWin).
 ### Manual cursor hiding
 
 For some reason Hyprland sometimes may include the cursor into the monitor frame
-which is passed to grim. That leads to cursor being in the screenshot regardless of
+which is passed to grim. That leads to cursor leaking into the screenshot regardless of
 "include cursor" option.
 
 To overcome this, Hyprtacle can make the cursor invisible via `cursor:invisible`
 for the moment of capturing a monitor, then restores it.
 
 To enable this behaviour, launch `hyprtacled` with `--manual-cursor-hide` flag.
+
+> [!TIP]
+> Hyprland takes some time to make the cursor invisible. Because of that, this
+> flag requires to add a small delay before taking a screenshot, which may affect
+> screenshotting *responsiveness*. The delay may be decreased or turned off with
+> `--manual-cursor-hide-delay <ms>`.
+>
+> Hyprland only notifies when configuration was updated, not when the cursor has
+> actually become invisible. Therefore with small delays the cursor may still
+> leak into the screenshot. If you encounter it too often, try increasing the
+> delay. Up to 500 ms should be sufficient.
 
 ## Verify
 

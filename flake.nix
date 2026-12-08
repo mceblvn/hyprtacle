@@ -72,11 +72,19 @@
               description = "The systemd user target for the Hyprland session.";
             };
 
-            manualCursorHide = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              example = true;
-              description = "Manually make cursor invisible via Hyprland for screenshots without cursor.";
+            manualCursorHide = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                example = true;
+                description = "Manually make cursor invisible via Hyprland for screenshots without cursor.";
+              };
+              delay = lib.mkOption {
+                type = lib.types.ints.positive;
+                default = 400;
+                example = 500;
+                description = "How long to wait for the cursor to disappear.";
+              };
             };
           };
 
@@ -91,7 +99,9 @@
 
               Service = {
                 Environment = "PATH=${lib.makeBinPath [ cfg.hyprlandPackage ]}";
-                ExecStart = "${lib.getExe cfg.package}" + lib.optionalString cfg.manualCursorHide " --manual-cursor-hide";
+                ExecStart =
+                  "${lib.getExe cfg.package}"
+                  + lib.optionalString cfg.manualCursorHide.enable " --manual-cursor-hide --manual-cursor-hide-delay ${toString cfg.manualCursorHide.delay}";
                 Restart = "on-failure";
               };
 

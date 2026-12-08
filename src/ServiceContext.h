@@ -16,6 +16,7 @@ struct ServiceContext {
 
     struct Options {
         bool manualCursorHide = false;
+        int manualCursorHideDelayMs = 400;
     };
 
     Grim grim;
