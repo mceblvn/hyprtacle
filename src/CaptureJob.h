@@ -72,6 +72,7 @@ private:
     void onProcessFinished();
     void onProcessError();
     void onTimeout();
+    void restoreCursor();
 
     bool beginFinish();
     void fail(const QString &errorName, const QString &errorMessage);
@@ -81,6 +82,7 @@ private:
     int m_fileDescriptor = -1;
     Request m_request;
     const Grim m_grim;
+    bool m_restoreCursor = false;
     bool m_finished = false;
 
     class QProcess *m_process = nullptr;

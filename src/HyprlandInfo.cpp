@@ -122,6 +122,18 @@ std::optional<QByteArray> runHyprctl(const QStringList &arguments, int timeoutMs
     return process.readAllStandardOutput();
 }
 
+bool setCursorInvisible(bool invisible)
+{
+    const auto code = invisible ? u"hl.config({ cursor = { invisible = true } })"_s
+                                : u"hl.config({ cursor = { invisible = false } })"_s;
+    const auto output = runHyprctl({u"eval"_s, code});
+    if (!output || output->trimmed() != "ok") {
+        qCWarning(lcHyprtacle) << "Failed to set cursor:invisible to" << invisible << output.value_or(QByteArray());
+        return false;
+    }
+    return true;
+}
+
 std::optional<QList<HyprlandMonitor>> monitors()
 {
     const auto output = runHyprctl({u"-j"_s, u"monitors"_s});

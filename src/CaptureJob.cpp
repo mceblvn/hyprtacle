@@ -43,6 +43,7 @@ CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request re
 
 CaptureJob::~CaptureJob()
 {
+    restoreCursor();
     if (m_fileDescriptor != -1) {
         ::close(m_fileDescriptor);
         m_fileDescriptor = -1;
@@ -204,6 +205,14 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
         return;
     }
 
+    if (!m_request.options.includeCursor) {
+        m_restoreCursor = true;
+        if (!HyprlandInfo::setCursorInvisible(true)) {
+            fail(s_errorFailed, u"Could not hide Hyprland cursor"_s);
+            return;
+        }
+    }
+
     m_scale = expectedScale;
     m_requestedLogicalWidth = expectedLogicalWidth;
 
@@ -283,6 +292,13 @@ void CaptureJob::onProcessFinished()
     succeed(image, m_screenName);
 }
 
+void CaptureJob::restoreCursor()
+{
+    if (m_restoreCursor && HyprlandInfo::setCursorInvisible(false)) {
+        m_restoreCursor = false;
+    }
+}
+
 bool CaptureJob::beginFinish()
 {
     if (m_finished) {
@@ -301,6 +317,7 @@ bool CaptureJob::beginFinish()
         }
     }
 
+    restoreCursor();
     return true;
 }
 

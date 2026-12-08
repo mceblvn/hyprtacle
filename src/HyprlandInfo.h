@@ -93,6 +93,11 @@ std::optional<HyprlandWindow> activeWindow();
 std::optional<HyprlandWindow> windowAt(const QPoint &pos);
 
 /**
+ * Hides/shows cursor by changing `cursor:invisible` via `hyprctl`
+ */
+bool setCursorInvisible(bool invisible);
+
+/**
  * Runs `hyprctl` with the given arguments and returns its standard output.
  */
 std::optional<QByteArray> runHyprctl(const QStringList &arguments, int timeoutMs = 2000);
