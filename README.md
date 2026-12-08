@@ -81,6 +81,17 @@ manager has no `WAYLAND_DISPLAY`.
 The daemon exits with code 0 if the session is not Hyprland, or if the bus name
 is already taken (real KWin).
 
+### Manual cursor hiding
+
+For some reason Hyprland sometimes may include the cursor into the monitor frame
+which is passed to grim. That leads to cursor being in the screenshot regardless of
+"include cursor" option.
+
+To overcome this, Hyprtacle can make the cursor invisible via `cursor:invisible`
+for the moment of capturing a monitor, then restores it.
+
+To enable this behaviour, launch `hyprtacled` with `--manual-cursor-hide` flag.
+
 ## Verify
 
 ```sh
@@ -141,6 +152,7 @@ client always gets 32 bit pixels.
 ## Layout
 
 ```
+src/ServiceContext.h            grim executable and runtime options
 src/ScreenshotService.{h,cpp}   D-Bus interface, delayed replies
 src/CaptureJob.{h,cpp}          grim invocation, metadata, reply
 src/PipeWriter.{h,cpp}          asynchronous pipe writer
@@ -159,7 +171,6 @@ Requires a running Hyprland session.
 
 ## Limitations
 
-- The cursor is not in the picture: grim cannot capture it.
 - Windows of the calling process are not hidden. KWin hides them, this does not.
 - Fractional scale: the logical size of a capture can differ from the screen
   size by a fraction of a pixel, as in KWin.
