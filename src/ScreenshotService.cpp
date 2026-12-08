@@ -7,10 +7,10 @@
 #include "ScreenshotService.h"
 
 #include "Logging.h"
+#include "ServiceContext.h"
+#include "screenshot2adaptor.h"
 
 #include <QDBusConnection>
-
-#include "screenshot2adaptor.h"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -26,8 +26,9 @@ const auto s_errorFileDescriptor = u"org.kde.KWin.ScreenShot2.Error.FileDescript
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
 }
 
-ScreenshotService::ScreenshotService(QObject *parent)
+ScreenshotService::ScreenshotService(const ServiceContext &context, QObject *parent)
     : QObject(parent)
+    , m_context(context)
 {
     // The generated adaptor exposes the KWin interface on this object.
     new ScreenShot2Adaptor(this);
@@ -64,7 +65,7 @@ QVariantMap ScreenshotService::startCapture(const QDBusUnixFileDescriptor &pipe,
         return {};
     }
 
-    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), this);
+    auto *job = new CaptureJob(replyMessage, fileDescriptor, std::move(request), m_context, this);
     job->start();
 
     return {};
@@ -72,10 +73,9 @@ QVariantMap ScreenshotService::startCapture(const QDBusUnixFileDescriptor &pipe,
 
 QVariantMap ScreenshotService::CaptureScreen(const QString &name, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::Screen;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
     request.screenName = name;
 
     return startCapture(pipe, std::move(request));
@@ -83,18 +83,15 @@ QVariantMap ScreenshotService::CaptureScreen(const QString &name, const QVariant
 
 QVariantMap ScreenshotService::CaptureActiveScreen(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::ActiveScreen;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }
 
 QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     if (width == 0 || height == 0) {
         if (!calledFromDBus()) {
             return {};
@@ -107,6 +104,7 @@ QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height
 
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::Area;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
     request.area = QRect(x, y, static_cast<int>(width), static_cast<int>(height));
 
     return startCapture(pipe, std::move(request));
@@ -114,18 +112,15 @@ QVariantMap ScreenshotService::CaptureArea(int x, int y, uint width, uint height
 
 QVariantMap ScreenshotService::CaptureActiveWindow(const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     request.kind = CaptureJob::Request::Kind::ActiveWindow;
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }
 
 QVariantMap ScreenshotService::CaptureInteractive(uint kind, const QVariantMap &options, const QDBusUnixFileDescriptor &pipe)
 {
-    Q_UNUSED(options)
-
     CaptureJob::Request request;
     switch (kind) {
     case 0:
@@ -143,6 +138,7 @@ QVariantMap ScreenshotService::CaptureInteractive(uint kind, const QVariantMap &
         QDBusConnection::sessionBus().send(replyMessage.createErrorReply(s_errorInvalidScreen, u"Invalid interactive kind"_s));
         return {};
     }
+    request.options = CaptureJob::Request::Options::fromDBus(options);
 
     return startCapture(pipe, std::move(request));
 }

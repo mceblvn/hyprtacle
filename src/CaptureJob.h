@@ -6,11 +6,15 @@
 
 #pragma once
 
+#include "ServiceContext.h"
+
 #include <QDBusMessage>
 #include <QImage>
 #include <QObject>
 #include <QRect>
 #include <QString>
+
+using namespace Qt::StringLiterals;
 
 /**
  * A single screenshot request.
@@ -33,14 +37,25 @@ public:
             InteractiveWindow,
         };
 
+        struct Options {
+            bool includeCursor = false;
+
+            static Options fromDBus(const QVariantMap &options) {
+                return {
+                    options.value(u"include-cursor"_s, false).toBool(),
+                };
+            }
+        };
+
         Kind kind = Kind::Screen;
+        Options options;
         // Output name for Kind::Screen.
         QString screenName;
         // Area in logical coordinates for Kind::Area.
         QRect area;
     };
 
-    CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, QObject *parent = nullptr);
+    CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const ServiceContext &context, QObject *parent = nullptr);
     ~CaptureJob() override;
 
     /**
@@ -54,6 +69,7 @@ private:
     void onProcessFinished();
     void onProcessError();
     void onTimeout();
+    void restoreCursor();
 
     bool beginFinish();
     void fail(const QString &errorName, const QString &errorMessage);
@@ -62,6 +78,8 @@ private:
     QDBusMessage m_replyMessage;
     int m_fileDescriptor = -1;
     Request m_request;
+    const ServiceContext m_context;
+    bool m_restoreCursor = false;
     bool m_finished = false;
 
     class QProcess *m_process = nullptr;

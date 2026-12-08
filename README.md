@@ -81,6 +81,28 @@ manager has no `WAYLAND_DISPLAY`.
 The daemon exits with code 0 if the session is not Hyprland, or if the bus name
 is already taken (real KWin).
 
+### Manual cursor hiding
+
+For some reason Hyprland sometimes may include the cursor into the monitor frame
+which is passed to grim. That leads to cursor leaking into the screenshot regardless of
+"include cursor" option.
+
+To overcome this, Hyprtacle can make the cursor invisible via `cursor:invisible`
+for the moment of capturing a monitor, then restores it.
+
+To enable this behaviour, launch `hyprtacled` with `--manual-cursor-hide` flag.
+
+> [!TIP]
+> Hyprland takes some time to make the cursor invisible. Because of that, this
+> flag requires to add a small delay before taking a screenshot, which may affect
+> screenshotting *responsiveness*. The delay may be decreased or turned off with
+> `--manual-cursor-hide-delay <ms>`.
+>
+> Hyprland only notifies when configuration was updated, not when the cursor has
+> actually become invisible. Therefore with small delays the cursor may still
+> leak into the screenshot. If you encounter it too often, try increasing the
+> delay. Up to 500 ms should be sufficient.
+
 ## Verify
 
 ```sh
@@ -141,6 +163,7 @@ client always gets 32 bit pixels.
 ## Layout
 
 ```
+src/ServiceContext.h            grim executable and runtime options
 src/ScreenshotService.{h,cpp}   D-Bus interface, delayed replies
 src/CaptureJob.{h,cpp}          grim invocation, metadata, reply
 src/PipeWriter.{h,cpp}          asynchronous pipe writer
@@ -157,16 +180,16 @@ ctest --test-dir build
 
 Requires a running Hyprland session.
 
-## Limits
+## Limitations
 
-- The cursor is not in the picture: grim cannot capture it.
 - Windows of the calling process are not hidden. KWin hides them, this does not.
-- "Active window" is the screen region the window occupies, not the window
-  contents. Decorations and shadow are part of that region.
 - Fractional scale: the logical size of a capture can differ from the screen
   size by a fraction of a pixel, as in KWin.
 - Rotated monitors are untested.
 - No video recording. It is a different interface (`zkde_screencast`).
+- As of Spectacle 6.8.3, region selection omits monitors with negative desktop
+  coordinates. Hyprtacle captures both outputs, but Spectacle clips the image at
+  negative coordinates when combining the captures.
 
 ## Security
 

@@ -7,6 +7,7 @@
 #include "HyprlandInfo.h"
 #include "Logging.h"
 #include "ScreenshotService.h"
+#include "ServiceContext.h"
 
 #include <QCommandLineParser>
 #include <QTextStream>
@@ -14,6 +15,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QLoggingCategory>
+#include <QProcess>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 
@@ -27,6 +29,34 @@ namespace
 {
 const auto s_serviceName = u"org.kde.KWin.ScreenShot2"_s;
 const auto s_objectPath = u"/org/kde/KWin/ScreenShot2"_s;
+
+ServiceContext::Grim probeGrim()
+{
+    ServiceContext::Grim grim{QStandardPaths::findExecutable(u"grim"_s)};
+    if (grim.executable.isEmpty()) {
+        qCWarning(lcHyprtacle) << "grim was not found in PATH, screenshots will not work.";
+        return grim;
+    }
+
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start(grim.executable, {u"-h"_s});
+    if (!process.waitForFinished(1000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        process.kill();
+        qCWarning(lcHyprtacle) << "Could not read grim help. Falling back to geometry capture for windows.";
+        return grim;
+    }
+
+    const auto lines = process.readAllStandardOutput().split('\n');
+    for (const auto &line : lines) {
+        if (line.simplified().startsWith("-T ")) {
+            grim.supportsToplevelCapture = true;
+            return grim;
+        }
+    }
+    qCWarning(lcHyprtacle) << "grim does not advertise -T. Falling back to geometry capture for windows.";
+    return grim;
+}
 
 /**
  * Prints what the service needs to work and what is missing. Exit code is
@@ -156,7 +186,24 @@ int main(int argc, char **argv)
     const QCommandLineOption checkOption({u"check"_s}, QStringLiteral("Check the environment and exit."));
     parser.addOption(checkOption);
 
+    const QCommandLineOption manualCursorHideOption(
+        {u"manual-cursor-hide"_s}, QStringLiteral("Manually make cursor invisible via Hyprland for screenshots without cursor."));
+    parser.addOption(manualCursorHideOption);
+
+    const auto defaultDelay = QString::number(ServiceContext::Options{}.manualCursorHideDelayMs);
+    const QCommandLineOption manualCursorHideDelayOption(
+        u"manual-cursor-hide-delay"_s, u"Set the manual cursor hide delay in milliseconds (default: %1)."_s.arg(defaultDelay),
+        u"ms"_s, defaultDelay);
+    parser.addOption(manualCursorHideDelayOption);
+
     parser.process(application);
+
+    bool validDelay = false;
+    const auto manualCursorHideDelayMs = parser.value(manualCursorHideDelayOption).toInt(&validDelay);
+    if (!validDelay || manualCursorHideDelayMs < 0) {
+        qCWarning(lcHyprtacle) << "--manual-cursor-hide-delay expects a non-negative integer in milliseconds.";
+        return 1;
+    }
 
     if (parser.isSet(checkOption)) {
         return runCheck();
@@ -171,9 +218,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    if (QStandardPaths::findExecutable(QStringLiteral("grim")).isEmpty()) {
-        qCWarning(lcHyprtacle) << "grim was not found in PATH, screenshots will not work.";
-    }
+    const auto grim = probeGrim();
 
     if (::pipe(s_signalPipe) == -1) {
         qCWarning(lcHyprtacle) << "Failed to create the signal pipe";
@@ -199,7 +244,16 @@ int main(int argc, char **argv)
         ::sigaction(SIGTERM, &action, nullptr);
     }
 
-    auto *service = new ScreenshotService(&application);
+    auto *service = new ScreenshotService(
+        {
+            .grim = grim,
+            .options = {
+                .manualCursorHide = parser.isSet(manualCursorHideOption),
+                .manualCursorHideDelayMs = manualCursorHideDelayMs,
+            },
+        },
+        &application
+    );
 
     auto connection = QDBusConnection::sessionBus();
     if (!connection.registerObject(s_objectPath, service)) {

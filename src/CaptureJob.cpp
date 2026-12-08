@@ -9,10 +9,12 @@
 #include "HyprlandInfo.h"
 #include "Logging.h"
 #include "PipeWriter.h"
+#include "ServiceContext.h"
 
 #include <QDBusConnection>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QThreadPool>
 #include <QTimer>
 #include <QVariantMap>
@@ -31,18 +33,34 @@ const auto s_errorInvalidArea = u"org.kde.KWin.ScreenShot2.Error.InvalidArea"_s;
 const auto s_errorNoActiveWindow = u"org.kde.KWin.ScreenShot2.Error.NoActiveWindow"_s;
 const auto s_errorInvalidWindow = u"org.kde.KWin.ScreenShot2.Error.InvalidWindow"_s;
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
+
+QMutex s_cursorMutex;
+int s_cursorHideCount = 0;
+
+bool requestCursorHide()
+{
+    const QMutexLocker lock(&s_cursorMutex);
+    if (s_cursorHideCount == 0 && !HyprlandInfo::setCursorInvisible(true)) {
+        HyprlandInfo::setCursorInvisible(false);
+        return false;
+    }
+    ++s_cursorHideCount;
+    return true;
+}
 }
 
-CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, QObject *parent)
+CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const ServiceContext &context, QObject *parent)
     : QObject(parent)
     , m_replyMessage(std::move(replyMessage))
     , m_fileDescriptor(fileDescriptor)
     , m_request(std::move(request))
+    , m_context(context)
 {
 }
 
 CaptureJob::~CaptureJob()
 {
+    restoreCursor();
     if (m_fileDescriptor != -1) {
         ::close(m_fileDescriptor);
         m_fileDescriptor = -1;
@@ -97,7 +115,7 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::ActiveScreen: {
@@ -108,7 +126,7 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::InteractiveScreen: {
@@ -120,11 +138,11 @@ void CaptureJob::start()
         }
 
         m_screenName = monitor->name;
-        startGrim({u"-t"_s, u"ppm"_s, u"-o"_s, monitor->name, u"-"_s}, monitor->scale, monitor->logicalGeometry.width());
+        startGrim({u"-o"_s, monitor->name}, monitor->scale, monitor->logicalGeometry.width());
         return;
     }
     case Request::Kind::Area: {
-        if (m_request.area.width() <= 0 || m_request.area.height() <= 0) {
+        if (!m_request.area.isValid()) {
             fail(s_errorInvalidArea, u"Invalid area requested"_s);
             return;
         }
@@ -134,7 +152,7 @@ void CaptureJob::start()
                                   .arg(m_request.area.y())
                                   .arg(m_request.area.width())
                                   .arg(m_request.area.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, m_request.area.width());
+        startGrim({u"-g"_s, geometry}, 0.0, m_request.area.width());
         return;
     }
     case Request::Kind::ActiveWindow: {
@@ -143,17 +161,24 @@ void CaptureJob::start()
             fail(s_errorNoActiveWindow, u"No active window"_s);
             return;
         }
-        if (window->geometry.width() <= 0 || window->geometry.height() <= 0) {
+        if (!window->geometry.isValid()) {
             fail(s_errorInvalidWindow, u"The active window has no visible geometry"_s);
             return;
         }
 
-        const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                  .arg(window->geometry.x())
-                                  .arg(window->geometry.y())
-                                  .arg(window->geometry.width())
-                                  .arg(window->geometry.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+        if (!m_context.grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_context.grim.supportsToplevelCapture)
+                qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+            const auto geometry = QStringLiteral("%1,%2 %3x%4")
+                                      .arg(window->geometry.x())
+                                      .arg(window->geometry.y())
+                                      .arg(window->geometry.width())
+                                      .arg(window->geometry.height());
+            startGrim({u"-g"_s, geometry}, 0.0, window->geometry.width());
+            return;
+        }
+
+        startGrim({u"-T"_s, window->stableId}, 0.0, window->geometry.width());
         return;
     }
     case Request::Kind::InteractiveWindow: {
@@ -167,17 +192,24 @@ void CaptureJob::start()
             fail(s_errorNoActiveWindow, u"No window under the cursor"_s);
             return;
         }
-        if (window->geometry.width() <= 0 || window->geometry.height() <= 0) {
+        if (!window->geometry.isValid()) {
             fail(s_errorInvalidWindow, u"The window has no visible geometry"_s);
             return;
         }
 
-        const auto geometry = QStringLiteral("%1,%2 %3x%4")
-                                  .arg(window->geometry.x())
-                                  .arg(window->geometry.y())
-                                  .arg(window->geometry.width())
-                                  .arg(window->geometry.height());
-        startGrim({u"-t"_s, u"ppm"_s, u"-g"_s, geometry, u"-"_s}, 0.0, window->geometry.width());
+        if (!m_context.grim.supportsToplevelCapture || window->stableId.isEmpty()) {
+            if (m_context.grim.supportsToplevelCapture)
+                qCWarning(lcHyprtacle) << "Hyprland did not provide a stableId. Falling back to geometry capture.";
+            const auto geometry = QStringLiteral("%1,%2 %3x%4")
+                                      .arg(window->geometry.x())
+                                      .arg(window->geometry.y())
+                                      .arg(window->geometry.width())
+                                      .arg(window->geometry.height());
+            startGrim({u"-g"_s, geometry}, 0.0, window->geometry.width());
+            return;
+        }
+
+        startGrim({u"-T"_s, window->stableId}, 0.0, window->geometry.width());
         return;
     }
     }
@@ -185,18 +217,33 @@ void CaptureJob::start()
 
 void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qreal expectedLogicalWidth)
 {
-    const auto grim = QStandardPaths::findExecutable(QStringLiteral("grim"));
-    if (grim.isEmpty()) {
+    if (m_context.grim.executable.isEmpty()) {
         fail(s_errorFailed, u"grim was not found in PATH"_s);
         return;
+    }
+
+    if (m_context.options.manualCursorHide && !m_request.options.includeCursor) {
+        if (!requestCursorHide()) {
+            fail(s_errorFailed, u"Could not hide Hyprland cursor"_s);
+            return;
+        }
+        m_restoreCursor = true;
     }
 
     m_scale = expectedScale;
     m_requestedLogicalWidth = expectedLogicalWidth;
 
     m_process = new QProcess(this);
-    m_process->setProgram(grim);
-    m_process->setArguments(arguments);
+    m_process->setProgram(m_context.grim.executable);
+
+    QStringList grimArguments;
+    grimArguments << u"-t"_s << u"ppm"_s;
+    if (m_request.options.includeCursor) {
+        grimArguments << u"-c"_s;
+    }
+    grimArguments << arguments;
+    grimArguments << u"-"_s;
+    m_process->setArguments(grimArguments);
 
     connect(m_process, &QProcess::finished, this, &CaptureJob::onProcessFinished);
     connect(m_process, &QProcess::errorOccurred, this, &CaptureJob::onProcessError);
@@ -205,11 +252,18 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     m_timeout->setSingleShot(true);
     m_timeout->setInterval(s_captureTimeoutMs);
     connect(m_timeout, &QTimer::timeout, this, &CaptureJob::onTimeout);
-    m_timeout->start();
 
-    qCDebug(lcHyprtacle) << "Running" << grim << arguments;
+    const auto launch = [this] {
+        qCDebug(lcHyprtacle) << "Running" << m_process->program() << m_process->arguments();
+        m_timeout->start();
+        m_process->start();
+    };
 
-    m_process->start();
+    if (m_restoreCursor && m_context.options.manualCursorHideDelayMs > 0) {
+        QTimer::singleShot(m_context.options.manualCursorHideDelayMs, Qt::PreciseTimer, this, launch);
+    } else {
+        launch();
+    }
 }
 
 void CaptureJob::onProcessError()
@@ -262,6 +316,25 @@ void CaptureJob::onProcessFinished()
     succeed(image, m_screenName);
 }
 
+void CaptureJob::restoreCursor()
+{
+    if (!m_restoreCursor) return;
+
+    const QMutexLocker lock(&s_cursorMutex);
+    if (s_cursorHideCount == 0) return;
+    m_restoreCursor = false;
+    --s_cursorHideCount;
+    if (s_cursorHideCount != 0) return;
+    bool success = false;
+    int retryCount = 0;
+    while (retryCount++ < 3 && !success) {
+        success = HyprlandInfo::setCursorInvisible(false);
+    }
+    if (!success) {
+        qCWarning(lcHyprtacle) << "Failed to restore cursor visibility via Hyprland";
+    }
+}
+
 bool CaptureJob::beginFinish()
 {
     if (m_finished) {
@@ -280,6 +353,7 @@ bool CaptureJob::beginFinish()
         }
     }
 
+    restoreCursor();
     return true;
 }
 
