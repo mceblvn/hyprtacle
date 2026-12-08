@@ -11,6 +11,8 @@
 #include "PipeWriter.h"
 
 #include <QDBusConnection>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QProcess>
 #include <QThreadPool>
 #include <QTimer>
@@ -30,6 +32,20 @@ const auto s_errorInvalidArea = u"org.kde.KWin.ScreenShot2.Error.InvalidArea"_s;
 const auto s_errorNoActiveWindow = u"org.kde.KWin.ScreenShot2.Error.NoActiveWindow"_s;
 const auto s_errorInvalidWindow = u"org.kde.KWin.ScreenShot2.Error.InvalidWindow"_s;
 const auto s_errorFailed = u"org.kde.KWin.ScreenShot2.Error.Failed"_s;
+
+QMutex s_cursorMutex;
+int s_cursorHideCount = 0;
+
+bool requestCursorHide()
+{
+    const QMutexLocker lock(&s_cursorMutex);
+    if (s_cursorHideCount == 0 && !HyprlandInfo::setCursorInvisible(true)) {
+        HyprlandInfo::setCursorInvisible(false);
+        return false;
+    }
+    ++s_cursorHideCount;
+    return true;
+}
 }
 
 CaptureJob::CaptureJob(QDBusMessage replyMessage, int fileDescriptor, Request request, const Grim &grim, QObject *parent)
@@ -206,11 +222,11 @@ void CaptureJob::startGrim(const QStringList &arguments, qreal expectedScale, qr
     }
 
     if (!m_request.options.includeCursor) {
-        m_restoreCursor = true;
-        if (!HyprlandInfo::setCursorInvisible(true)) {
+        if (!requestCursorHide()) {
             fail(s_errorFailed, u"Could not hide Hyprland cursor"_s);
             return;
         }
+        m_restoreCursor = true;
     }
 
     m_scale = expectedScale;
@@ -294,8 +310,20 @@ void CaptureJob::onProcessFinished()
 
 void CaptureJob::restoreCursor()
 {
-    if (m_restoreCursor && HyprlandInfo::setCursorInvisible(false)) {
-        m_restoreCursor = false;
+    if (!m_restoreCursor) return;
+
+    const QMutexLocker lock(&s_cursorMutex);
+    if (s_cursorHideCount == 0) return;
+    m_restoreCursor = false;
+    --s_cursorHideCount;
+    if (s_cursorHideCount != 0) return;
+    bool success = false;
+    int retryCount = 0;
+    while (retryCount++ < 3 && !success) {
+        success = HyprlandInfo::setCursorInvisible(false);
+    }
+    if (!success) {
+        qCWarning(lcHyprtacle) << "Failed to restore cursor visibility via Hyprland";
     }
 }
 
